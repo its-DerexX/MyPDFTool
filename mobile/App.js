@@ -443,16 +443,21 @@ async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
 
   for (const { field, fieldDa, widgetDas } of originalAppearances) {
     if (fieldDa) field.acroField.dict.set(defaultAppearanceName, fieldDa);
+    else field.acroField.dict.delete(defaultAppearanceName);
     for (const { widget, value } of widgetDas) {
       if (value) widget.dict.set(defaultAppearanceName, value);
+      else widget.dict.delete(defaultAppearanceName);
     }
   }
 
   if (arialRef) font.modified = false;
-  // Keep this flag set as a fallback for viewers that prefer rebuilding the
-  // appearance on first edit. Viewers that ignore it still have the generated
-  // appearance streams above to display the current values.
-  targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
+  // The web viewer can rebuild the auto-sized fields itself. iOS viewers are
+  // more reliable when they use the generated appearance streams directly;
+  // the original /DA values are still present for later editing.
+  targetForm.acroForm.dict.set(
+    PDFName.of('NeedAppearances'),
+    Platform.OS === 'web' ? PDFBool.True : PDFBool.False
+  );
 }
 
 async function createFilledPdf(sourceUri) {
