@@ -40,7 +40,8 @@ const RSE_REMARK_PRESET = 'iMSys RSE nachgerüstet';
 const DEFAULT_REMARK_PRESETS = ['Änderung der Einspeiseart', 'Antenne außen', 'Antenne innen (Unterputzschrank)', RSE_REMARK_PRESET, 'Kaskade Z1', 'Kaskade Z2', 'Meterpay'].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' }));
 const LEGACY_REMARK_PRESETS = new Set(['Keine Besonderheiten', 'Kunde informiert', 'Zugang nicht möglich']);
 const REMOVED_REMARK_PRESETS = new Set(['iMSys PV']);
-const REMARK_PRESETS_FILE = new File(Paths.document, 'MyPDFTool-Bemerkungsvorlagen.json');
+const REMARK_PRESETS_STORAGE_KEY = 'MyPDFTool-Bemerkungsvorlagen';
+const REMARK_PRESETS_FILE = Platform.OS === 'web' ? null : new File(Paths.document, 'MyPDFTool-Bemerkungsvorlagen.json');
 const SOURCE_DIRECTORY_NAME = 'MyPDF-Quellen';
 const EDIT_DIRECTORY_NAME = 'MyPDF-Ausgabe';
 const FINISHED_DIRECTORY_NAME = 'MyPDF-Fertig';
@@ -68,6 +69,30 @@ function saveFileBytes(file, bytes) {
   file.parentDirectory.create({ idempotent: true, intermediates: true });
   file.create({ overwrite: true, intermediates: true });
   file.write(bytes);
+}
+
+async function readRemarkPresets() {
+  if (Platform.OS === 'web') {
+    try {
+      const raw = globalThis.localStorage?.getItem(REMARK_PRESETS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  try {
+    if (!REMARK_PRESETS_FILE?.exists) return null;
+    return JSON.parse(await REMARK_PRESETS_FILE.text());
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeRemarkPresets(values) {
+  try {
+    if (Platform.OS === 'web') globalThis.localStorage?.setItem(REMARK_PRESETS_STORAGE_KEY, JSON.stringify(values));
+    else REMARK_PRESETS_FILE?.write(JSON.stringify(values));
+  } catch (_) {}
 }
 
 async function readPdf(uri) {
@@ -1120,15 +1145,11 @@ export default function App() {
     });
     if (!result.canceled) {
       const selectedAsset = result.assets[0];
-      try {
-        if (REMARK_PRESETS_FILE.exists) {
-          const savedPresets = JSON.parse(await REMARK_PRESETS_FILE.text());
-          if (Array.isArray(savedPresets) && savedPresets.length) {
-            const customPresets = savedPresets.filter(value => typeof value === 'string' && value.trim() && !LEGACY_REMARK_PRESETS.has(value.trim()) && !REMOVED_REMARK_PRESETS.has(value.trim()));
-            setRemarkPresets([...new Set([...DEFAULT_REMARK_PRESETS, ...customPresets])].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' })));
-          }
-        }
-      } catch (_) {}
+      const savedPresets = await readRemarkPresets();
+      if (Array.isArray(savedPresets) && savedPresets.length) {
+        const customPresets = savedPresets.filter(value => typeof value === 'string' && value.trim() && !LEGACY_REMARK_PRESETS.has(value.trim()) && !REMOVED_REMARK_PRESETS.has(value.trim()));
+        setRemarkPresets([...new Set([...DEFAULT_REMARK_PRESETS, ...customPresets])].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' })));
+      }
       const detectedGroup = inferEegGroupFromFilename(selectedAsset.name || selectedAsset.uri || '');
       setSelectedEditPdf(selectedAsset);
       setSelectedEditPdfName(removePdfExtension(selectedAsset.name || 'Zaehlerwechselbeleg.pdf'));
@@ -1187,9 +1208,7 @@ export default function App() {
     setNewRemarkPresetOpen(false);
     setRemarkMenuOpen(false);
     setRemarkDeleteMode(false);
-    try {
-      REMARK_PRESETS_FILE.write(JSON.stringify(nextPresets));
-    } catch (_) {}
+    writeRemarkPresets(nextPresets);
   }
 
   function deleteRemarkPreset(value) {
@@ -1208,9 +1227,7 @@ export default function App() {
               setBemerkungen('');
               setRseRemarkAuto(false);
             }
-            try {
-              REMARK_PRESETS_FILE.write(JSON.stringify(nextPresets));
-            } catch (_) {}
+            writeRemarkPresets(nextPresets);
           }
         }
       ]
