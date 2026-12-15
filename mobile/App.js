@@ -8,11 +8,9 @@ import { Asset } from 'expo-asset';
 import {
   PDFBool,
   PDFDocument,
-  PDFFont,
   PDFName,
   PDFNumber,
   PDFString,
-  StandardFontEmbedder,
   StandardFonts,
   degrees,
   drawText,
@@ -23,13 +21,6 @@ import { zipSync } from 'fflate';
 import sourceParser from './sourceParser';
 
 const templateAsset = require('./assets/blanko.pdf');
-const FORM_FONT_SIZE = 0;
-const CHECKBOX_FONT_SIZE = 9;
-const PDF_CHECKBOX_FIELDS = new Set([
-  'Herrn', 'Frau', 'Herrn und Frau', 'An', 'Sonderablesegebiet',
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R',
-  ...Array.from({ length: 16 }, (_, index) => String(index + 1))
-]);
 // These existing text fields are used as small checkbox slots. Their values
 // must remain in the fields so they stay editable and reachable with Tab.
 const GATEWAY_2D_CODE_TYPES = ['qr', 'datamatrix', 'aztec', 'pdf417'];
@@ -362,7 +353,6 @@ async function createFilledPdfFromValues(values) {
     try {
       const field = targetForm.getTextField(fieldName);
       field.setText(value || '');
-      field.setFontSize(PDF_CHECKBOX_FIELDS.has(fieldName) ? CHECKBOX_FONT_SIZE : FORM_FONT_SIZE);
       filled++;
     } catch (_) {}
   }
@@ -378,24 +368,12 @@ async function createFilledPdfFromValues(values) {
 }
 
 async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
-  const fontResources = targetPdf.context.lookup(targetForm.acroForm.dict.get(PDFName.of('DR')))?.get(PDFName.of('Font'));
-  const arialRef = fontResources && targetPdf.context.lookup(fontResources).get(PDFName.of('Arial'));
-  const font = arialRef
-    ? PDFFont.of(arialRef, targetPdf, new StandardFontEmbedder(StandardFonts.Helvetica, 'Arial'))
-    : await targetPdf.embedFont(StandardFonts.Helvetica);
-  if (arialRef) font.name = 'Arial';
-  // Update the appearance of the existing text fields, including the small
-  // checkbox slots. This keeps the values interactive and does not flatten
-  // or remove the fields.
-  for (const field of targetForm.getFields()) {
-    try {
-      if (field.needsAppearancesUpdate()) field.defaultUpdateAppearances(font);
-    } catch (_) {}
-  }
-
-  // Keep the template's existing font resource when available.
-  if (arialRef) font.modified = false;
-  targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.False);
+  // Keep the original appearance definitions from the template. In
+  // particular, fields with `/Arial 0 Tf` must stay auto-sized so the PDF
+  // viewer can shrink and grow the text again while the user edits it.
+  // pdf-lib's appearance generator would replace that with a fixed size based
+  // on the current value (for example 4 Tf for a long name).
+  targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
 }
 
 async function createFilledPdf(sourceUri) {
@@ -794,7 +772,6 @@ async function createRsePdf(sourceUri, group, rsePlacement, werkNr, selectedDate
   for (const [fieldName, value] of Object.entries(fields)) {
     const field = targetForm.getTextField(fieldName);
     field.setText(value || '');
-    field.setFontSize(PDF_CHECKBOX_FIELDS.has(fieldName) ? CHECKBOX_FONT_SIZE : FORM_FONT_SIZE);
   }
 
   await addSavedTextField(targetPdf);
