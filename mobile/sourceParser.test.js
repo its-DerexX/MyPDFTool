@@ -139,6 +139,16 @@ function testMunicipalityAndDistrictResolution() {
   assert.equal(POSTAL_AREAS['63637'].gemeinde, 'Jossgrund');
   assert.deepEqual(POSTAL_AREAS['63637'].ortsteile, ['Burgjoß', 'Lettgenbrunn', 'Oberndorf', 'Pfaffenhausen']);
   assert.equal(POSTAL_AREAS['63619'].gemeinde, 'Bad Orb');
+
+  const wrongPostal = parseSourceData(source([
+    'Anschlussnehmer', 'Max Muster', 'Musterstraße 1', '63636 Jossgrund',
+    'Anschlussstandort', 'Standortweg 2', '99999 Jossgrund Oberndorf', 'Tiefbau'
+  ]));
+  assert.equal(wrongPostal.Postleitzahl_2, '63637');
+  assert.equal(wrongPostal.Ort_2, 'Jossgrund');
+  assert.equal(wrongPostal.Postleitzahl, '63637');
+  assert.equal(wrongPostal.Ort, 'Jossgrund');
+  assert.equal(wrongPostal['Ortsteil  FlurstückNr  Etage'], 'Oberndorf');
 }
 
 testLegalForms();

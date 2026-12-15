@@ -161,6 +161,11 @@ const POSTAL_AREAS = {
   '63619': { gemeinde: 'Bad Orb', ortsteile: ['Bad Orb'] }
 };
 
+const LOCATION_AREAS = Object.entries(POSTAL_AREAS).flatMap(([postal, area]) => [
+  { postal, area, value: area.gemeinde, kind: 'gemeinde' },
+  ...area.ortsteile.map(value => ({ postal, area, value, kind: 'ortsteil' }))
+]);
+
 function normalizeLocation(value) {
   return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
@@ -170,9 +175,35 @@ function escapeRegExp(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function resolveLocationByNames(rawLocation) {
+  const raw = String(rawLocation || '').trim();
+  const normalized = normalizeLocation(raw);
+  if (!normalized) return null;
+
+  const municipalityMatch = LOCATION_AREAS
+    .filter(entry => entry.kind === 'gemeinde' && normalized.includes(normalizeLocation(entry.value)))
+    .sort((left, right) => normalizeLocation(right.value).length - normalizeLocation(left.value).length)[0];
+
+  if (municipalityMatch) {
+    const municipality = normalizeLocation(municipalityMatch.area.gemeinde);
+    const districtText = normalized.replace(municipality, '');
+    const districtMatch = municipalityMatch.area.ortsteile
+      .filter(value => normalizeLocation(value) !== municipality && districtText.includes(normalizeLocation(value)))
+      .sort((left, right) => normalizeLocation(right).length - normalizeLocation(left).length)[0] || '';
+    return { plz: municipalityMatch.postal, gemeinde: municipalityMatch.area.gemeinde, ortsteil: districtMatch };
+  }
+
+  const districtMatch = LOCATION_AREAS
+    .filter(entry => entry.kind === 'ortsteil' && normalized.includes(normalizeLocation(entry.value)))
+    .sort((left, right) => normalizeLocation(right.value).length - normalizeLocation(left.value).length)[0];
+  return districtMatch ? { plz: districtMatch.postal, gemeinde: districtMatch.area.gemeinde, ortsteil: districtMatch.value } : null;
+}
+
 function resolvePostalLocation(postal, rawLocation) {
+  const nameLocation = resolveLocationByNames(rawLocation);
+  if (nameLocation) return nameLocation;
   const area = POSTAL_AREAS[postal];
-  if (!area) return { gemeinde: rawLocation, ortsteil: '' };
+  if (!area) return { plz: postal || '', gemeinde: rawLocation, ortsteil: '' };
   const raw = String(rawLocation || '').trim();
   const municipality = normalizeLocation(area.gemeinde);
   const remainderMatch = raw.match(new RegExp(`^${escapeRegExp(area.gemeinde)}(?:\\s+|\\s*[,;/|-]\\s*)(.*)$`, 'iu'));
@@ -181,13 +212,14 @@ function resolvePostalLocation(postal, rawLocation) {
   const ortsteil = area.ortsteile
     .filter(value => normalizeLocation(value) !== municipality && normalized.includes(normalizeLocation(value)))
     .sort((left, right) => normalizeLocation(right).length - normalizeLocation(left).length)[0] || '';
-  if (ortsteil) return { gemeinde: area.gemeinde, ortsteil };
+  if (ortsteil) return { plz: postal, gemeinde: area.gemeinde, ortsteil };
 
   // Manual sources use the format "PLZ Gemeinde Ortsteil". If the district
   // is not in the lookup list, preserve the text after the municipality so it
   // can still be used in the PDF and in the generated filename.
   const remainder = remainderMatch?.[1]?.trim() || '';
   return {
+    plz: postal,
     gemeinde: area.gemeinde,
     ortsteil: remainder && normalizeLocation(remainder) !== municipality ? remainder : ''
   };
@@ -335,23 +367,24 @@ function parseManualSourceData(text) {
     customer.ort = lines[hasCompany ? 3 : 2];
   }
   const customerLocation = resolvePostalLocation(customer.plz, customer.ort);
+  const correctedPostal = customerLocation.plz || customer.plz || '';
   return {
     'Name': customer.name,
     'Vorname': customer.vorname,
     'Geburtsdatum bei Privatpersonen bzw RegistergerichtRegisternummer der Firma': customer.firma,
     'Straße': customer.strasse,
     'HausNr': customer.hausnummer,
-    'Postleitzahl_2': customer.plz,
-    'Ort_2': customer.plz ? customerLocation.gemeinde : customer.ort,
+    'Postleitzahl_2': correctedPostal,
+    'Ort_2': correctedPostal ? customerLocation.gemeinde : customer.ort,
     'Telefon Fax EMail': '',
     P: '',
     Q: '',
     R: '',
     'Straße ggf Anschlussnutzer': customer.strasse,
     'HausNr ggf Anschlussnutzer': customer.hausnummer,
-    'Postleitzahl': customer.plz,
-    'Ort': customer.plz ? customerLocation.gemeinde : customer.ort,
-    'Ortsteil  FlurstückNr  Etage': customerLocation.ortsteil
+    'Postleitzahl': correctedPostal,
+    'Ort': correctedPostal ? customerLocation.gemeinde : customer.ort,
+    'Ortsteil  FlurstückNr  Etage': correctedPostal ? customerLocation.ortsteil : ''
   };
 }
 
