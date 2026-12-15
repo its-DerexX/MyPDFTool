@@ -71,6 +71,20 @@ function saveFileBytes(file, bytes) {
   file.write(bytes);
 }
 
+function downloadBytes(filename, bytes, mimeType = 'application/pdf') {
+  if (Platform.OS !== 'web' || !globalThis.document) return;
+  const blob = new Blob([bytes], { type: mimeType });
+  const url = globalThis.URL.createObjectURL(blob);
+  const link = globalThis.document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  globalThis.document.body.appendChild(link);
+  link.click();
+  link.remove();
+  globalThis.setTimeout(() => globalThis.URL.revokeObjectURL(url), 1000);
+}
+
 async function readRemarkPresets() {
   if (Platform.OS === 'web') {
     try {
@@ -96,6 +110,11 @@ function writeRemarkPresets(values) {
 }
 
 async function readPdf(uri) {
+  if (Platform.OS === 'web') {
+    const response = await fetch(uri);
+    if (!response.ok) throw new Error(`Die PDF konnte nicht geladen werden (${response.status}).`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
   return new Uint8Array(await new File(uri).arrayBuffer());
 }
 
@@ -996,6 +1015,15 @@ export default function App() {
   }
 
   async function choosePdf() {
+    if (Platform.OS === 'web') {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        multiple: true,
+        copyToCacheDirectory: true
+      });
+      if (!result.canceled) setSelected(result.assets || []);
+      return;
+    }
     const sourceDirectory = getAppDirectory(SOURCE_DIRECTORY_NAME);
     const result = await File.pickFileAsync({
       initialUri: sourceDirectory.uri,
@@ -1021,8 +1049,14 @@ export default function App() {
 
     setBusy(true);
     try {
-      const outputDirectory = getAppDirectory(EDIT_DIRECTORY_NAME);
       const generated = await createFilledPdfFromValues(values);
+      if (Platform.OS === 'web') {
+        downloadBytes(generated.filename, generated.bytes);
+        setManualSourceOpen(false);
+        Alert.alert('Fertig', 'Die bearbeitete PDF wurde heruntergeladen.');
+        return;
+      }
+      const outputDirectory = getAppDirectory(EDIT_DIRECTORY_NAME);
       const outputFile = new File(outputDirectory, generated.filename);
       if (await confirmFileReplacement(outputFile)) {
         saveFileBytes(outputFile, generated.bytes);
@@ -1052,7 +1086,7 @@ export default function App() {
       ));
       if (!mode) return;
 
-      const outputDirectory = getAppDirectory(EDIT_DIRECTORY_NAME);
+      const outputDirectory = Platform.OS === 'web' ? null : getAppDirectory(EDIT_DIRECTORY_NAME);
       const sources = [];
       for (const asset of selected) sources.push(...await expandSource(asset));
       const generated = [];
@@ -1061,15 +1095,22 @@ export default function App() {
       if (mode === 'zip') {
         const files = Object.fromEntries(generated.map(file => [file.filename, file.bytes]));
         const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
-        const zipFile = new File(outputDirectory, `Zaehlerwechselbelege_${stamp}.zip`);
-        if (await confirmFileReplacement(zipFile)) saveFileBytes(zipFile, zipSync(files));
+        const zipFilename = `Zaehlerwechselbelege_${stamp}.zip`;
+        if (Platform.OS === 'web') downloadBytes(zipFilename, zipSync(files), 'application/zip');
+        else {
+          const zipFile = new File(outputDirectory, zipFilename);
+          if (await confirmFileReplacement(zipFile)) saveFileBytes(zipFile, zipSync(files));
+        }
       } else {
         for (const file of generated) {
-          const outputFile = new File(outputDirectory, file.filename);
-          if (await confirmFileReplacement(outputFile)) saveFileBytes(outputFile, file.bytes);
+          if (Platform.OS === 'web') downloadBytes(file.filename, file.bytes);
+          else {
+            const outputFile = new File(outputDirectory, file.filename);
+            if (await confirmFileReplacement(outputFile)) saveFileBytes(outputFile, file.bytes);
+          }
         }
       }
-      Alert.alert('Fertig', `Die bearbeiteten Dateien wurden in „${EDIT_DIRECTORY_NAME}“ gespeichert.`);
+      Alert.alert('Fertig', Platform.OS === 'web' ? 'Die bearbeiteten Dateien wurden heruntergeladen.' : `Die bearbeiteten Dateien wurden in „${EDIT_DIRECTORY_NAME}“ gespeichert.`);
     } catch (error) {
       Alert.alert('Fehler', error.message || 'Die PDF konnte nicht verarbeitet werden.');
     } finally { setBusy(false); }
@@ -1113,7 +1154,7 @@ export default function App() {
     if (!selectedEditPdf || !hasSelection || !selectedDate || !bildnummer.trim() || (rseEnabled && (!selectedGroup || !werkNr.trim()))) return;
     setEditBusy(true);
     try {
-      const outputDirectory = getAppDirectory(FINISHED_DIRECTORY_NAME);
+      const outputDirectory = Platform.OS === 'web' ? null : getAppDirectory(FINISHED_DIRECTORY_NAME);
       const sourceName = ensurePdfFilename(selectedEditPdfName, originalSourceName);
       const sourceBaseName = sourceName.replace(/\.pdf$/i, '');
       const rseOnly = rseEnabled && !effectiveEinbau && !effectiveAusbau && !zlgEnabled;
@@ -1125,11 +1166,16 @@ export default function App() {
             : filenameWasChanged
             ? `${cleanFilenamePart(sourceBaseName)}.pdf`
             : `${cleanFilenamePart(sourceBaseName)}_bearbeitet.pdf`;
-      const outputFile = new File(outputDirectory, outputFilename);
       const pdfBytes = await createRsePdf(selectedEditPdf.uri, rseEnabled ? selectedGroup : null, rsePlacement, werkNr, selectedDate, effectiveEinbau, effectiveAusbau, zlgEnabled, stilllegungEnabled, turnusEnabled, befundpruefungEnabled, wsdsEnabled, wpEnabled, pvEnabled, haushaltEnabled, gewerbeEnabled, baustromEnabled, allgemeinEnabled, klemmeEnabled, einbauWerkNr, ausbauWerkNr, gatewayWerkNr, gatewayType, szaType, szaStandValues, szeType, szeStandValues, bemerkungen, bildnummer);
-      if (await confirmFileReplacement(outputFile)) {
-        saveFileBytes(outputFile, pdfBytes);
-        Alert.alert('Gespeichert', `Die bearbeitete PDF wurde in „${FINISHED_DIRECTORY_NAME}“ gespeichert.`);
+      if (Platform.OS === 'web') {
+        downloadBytes(outputFilename, pdfBytes);
+        Alert.alert('Gespeichert', 'Die bearbeitete PDF wurde heruntergeladen.');
+      } else {
+        const outputFile = new File(outputDirectory, outputFilename);
+        if (await confirmFileReplacement(outputFile)) {
+          saveFileBytes(outputFile, pdfBytes);
+          Alert.alert('Gespeichert', `Die bearbeitete PDF wurde in „${FINISHED_DIRECTORY_NAME}“ gespeichert.`);
+        }
       }
     } catch (error) {
       Alert.alert('Fehler', error.message || 'Die PDF konnte nicht bearbeitet werden.');
