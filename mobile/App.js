@@ -8,11 +8,9 @@ import { Asset } from 'expo-asset';
 import {
   PDFBool,
   PDFDocument,
-  PDFFont,
   PDFName,
   PDFNumber,
   PDFString,
-  StandardFontEmbedder,
   StandardFonts,
   degrees,
   drawText,
@@ -413,12 +411,10 @@ async function createFilledPdfFromValues(values) {
 }
 
 async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
-  const fontResources = targetPdf.context.lookup(targetForm.acroForm.dict.get(PDFName.of('DR')))?.get(PDFName.of('Font'));
-  const arialRef = fontResources && targetPdf.context.lookup(fontResources).get(PDFName.of('Arial'));
-  const font = arialRef
-    ? PDFFont.of(arialRef, targetPdf, new StandardFontEmbedder(StandardFonts.Helvetica, 'Arial'))
-    : await targetPdf.embedFont(StandardFonts.Helvetica);
-  if (arialRef) font.name = 'Arial';
+  // Use one unambiguous font resource for every platform. Mixing the
+  // template's Arial resource with Helvetica metrics makes iOS render the
+  // same field at a different size than the web PDF viewer.
+  const font = await targetPdf.embedFont(StandardFonts.Helvetica);
 
   // Generate visible appearances for viewers such as iOS Quick Look, but
   // restore every original /DA entry afterwards. The blanko uses `/Arial 0 Tf`
@@ -450,14 +446,9 @@ async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
     }
   }
 
-  if (arialRef) font.modified = false;
-  // The web viewer can rebuild the auto-sized fields itself. iOS viewers are
-  // more reliable when they use the generated appearance streams directly;
-  // the original /DA values are still present for later editing.
-  targetForm.acroForm.dict.set(
-    PDFName.of('NeedAppearances'),
-    Platform.OS === 'web' ? PDFBool.True : PDFBool.False
-  );
+  // Both platforms use the same generated appearance streams. The original
+  // /DA values are still present for later editing and auto-sizing.
+  targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.False);
 }
 
 async function createFilledPdf(sourceUri) {
