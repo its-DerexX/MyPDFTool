@@ -862,6 +862,7 @@ async function createRsePdf(sourceUri, group, rsePlacement, werkNr, selectedDate
 
 export default function App() {
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     getAppDirectory(SOURCE_DIRECTORY_NAME);
     getAppDirectory(EDIT_DIRECTORY_NAME);
     getAppDirectory(FINISHED_DIRECTORY_NAME);
