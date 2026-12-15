@@ -1074,16 +1074,18 @@ export default function App() {
     if (!selected.length) return;
     setBusy(true);
     try {
-      const mode = await new Promise(resolve => Alert.alert(
-        'Speicherformat auswählen',
-        'Wie sollen die fertigen PDFs gespeichert werden?',
-        [
-          { text: 'Als ZIP-Datei', onPress: () => resolve('zip') },
-          { text: 'Als einzelne PDFs', onPress: () => resolve('pdfs') },
-          { text: 'Abbrechen', style: 'cancel', onPress: () => resolve(null) }
-        ],
-        { cancelable: true, onDismiss: () => resolve(null) }
-      ));
+      const mode = Platform.OS === 'web'
+        ? 'pdfs'
+        : await new Promise(resolve => Alert.alert(
+          'Speicherformat auswählen',
+          'Wie sollen die fertigen PDFs gespeichert werden?',
+          [
+            { text: 'Als ZIP-Datei', onPress: () => resolve('zip') },
+            { text: 'Als einzelne PDFs', onPress: () => resolve('pdfs') },
+            { text: 'Abbrechen', style: 'cancel', onPress: () => resolve(null) }
+          ],
+          { cancelable: true, onDismiss: () => resolve(null) }
+        ));
       if (!mode) return;
 
       const outputDirectory = Platform.OS === 'web' ? null : getAppDirectory(EDIT_DIRECTORY_NAME);
