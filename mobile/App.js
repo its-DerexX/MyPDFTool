@@ -30,10 +30,8 @@ const PDF_CHECKBOX_FIELDS = new Set([
   'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R',
   ...Array.from({ length: 16 }, (_, index) => String(index + 1))
 ]);
-// All small text fields in the template are checkbox slots. They are rendered
-// statically whenever the app changes them, so no viewer has to interpret a
-// text-field appearance or an interactive checkbox state.
-const STATIC_CHECKBOX_FIELDS = PDF_CHECKBOX_FIELDS;
+// These existing text fields are used as small checkbox slots. Their values
+// must remain in the fields so they stay editable and reachable with Tab.
 const GATEWAY_2D_CODE_TYPES = ['qr', 'datamatrix', 'aztec', 'pdf417'];
 const WORK_NUMBER_BARCODE_TYPES = ['ean13', 'ean8', 'code128', 'code39', 'itf14', 'upc_a', 'upc_e'];
 const RSE_REMARK_PRESET = 'iMSys RSE nachgerüstet';
@@ -386,96 +384,18 @@ async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
     ? PDFFont.of(arialRef, targetPdf, new StandardFontEmbedder(StandardFonts.Helvetica, 'Arial'))
     : await targetPdf.embedFont(StandardFonts.Helvetica);
   if (arialRef) font.name = 'Arial';
-  // Update only fields that were actually changed. In particular, do not run
-  // pdf-lib's global updater for checkbox fields: its default text-field
-  // appearance redraws the widget rectangle and can alter the original page
-  // artwork underneath it.
+  // Update the appearance of the existing text fields, including the small
+  // checkbox slots. This keeps the values interactive and does not flatten
+  // or remove the fields.
   for (const field of targetForm.getFields()) {
-    if (PDF_CHECKBOX_FIELDS.has(field.getName())) continue;
     try {
       if (field.needsAppearancesUpdate()) field.defaultUpdateAppearances(font);
     } catch (_) {}
   }
 
-  // Reuse the template's embedded Arial resource for the static marks. This
-  // keeps the X independent of viewer-specific symbol fonts and avoids adding
-  // another, non-embedded standard font to the exported PDF.
-  await drawStaticCheckboxMarks(targetPdf, targetForm, font);
-
-  // The font resource already exists in the template. Prevent pdf-lib from
-  // replacing it with a newly embedded Helvetica resource during save.
+  // Keep the template's existing font resource when available.
   if (arialRef) font.modified = false;
   targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.False);
-}
-
-function bytesToPdfString(bytes) {
-  return Array.from(bytes, byte => String.fromCharCode(byte)).join('');
-}
-
-function decodeAppearanceStream(stream) {
-  const bytes = stream.getContents();
-  const filter = stream.dict.get(PDFName.of('Filter'));
-  return filter ? bytesToPdfString(pako.inflate(bytes)) : bytesToPdfString(bytes);
-}
-
-function createFrameOnlyAppearance(targetPdf, originalStream, contents) {
-  const context = targetPdf.context;
-  return context.flateStream(contents, {
-    BBox: originalStream.dict.get(PDFName.of('BBox')),
-    Matrix: originalStream.dict.get(PDFName.of('Matrix')),
-    Resources: originalStream.dict.get(PDFName.of('Resources')),
-    Type: PDFName.of('XObject'),
-    Subtype: PDFName.of('Form'),
-  });
-}
-
-function removeCheckboxText(contents) {
-  return contents.replace(/(\r?\n)\s*(?:\([^)]*\)|<[^>]*>)\s*Tj/g, '$1() Tj');
-}
-
-async function drawStaticCheckboxMarks(targetPdf, targetForm, staticFont) {
-  const context = targetPdf.context;
-
-  for (const fieldName of STATIC_CHECKBOX_FIELDS) {
-    let field;
-    try {
-      field = targetForm.getTextField(fieldName);
-    } catch (_) {
-      continue;
-    }
-    if (!field.needsAppearancesUpdate()) continue;
-
-    const marked = field.getText() === 'x';
-    for (const widget of field.acroField.getWidgets()) {
-      const appearance = context.lookup(widget.dict.get(PDFName.of('AP')));
-      const originalRef = appearance?.get(PDFName.of('N'));
-      const originalStream = originalRef ? context.lookup(originalRef) : null;
-      if (originalStream?.getContents) {
-        const frameOnly = createFrameOnlyAppearance(targetPdf, originalStream, removeCheckboxText(decodeAppearanceStream(originalStream)));
-        widget.dict.set(PDFName.of('AP'), context.obj({ N: context.register(frameOnly) }));
-        widget.dict.delete(PDFName.of('AS'));
-      }
-
-      if (marked) {
-        const page = targetForm.findWidgetPage(widget);
-        const { x, y, width, height } = widget.getRectangle();
-        const textWidth = staticFont.widthOfTextAtSize('x', CHECKBOX_FONT_SIZE);
-        const textHeight = staticFont.heightAtSize(CHECKBOX_FONT_SIZE, { descender: false });
-        page.drawText('x', {
-          x: x + (width - textWidth) / 2,
-          y: y + (height - textHeight) / 2,
-          size: CHECKBOX_FONT_SIZE,
-          font: staticFont,
-          color: rgb(0, 0, 0),
-        });
-      }
-    }
-
-    // Keep the interactive field empty. The visible X is now permanently part
-    // of the page content, so no viewer has to interpret a checkbox state.
-    field.setText('');
-    field.markAsClean();
-  }
 }
 
 async function createFilledPdf(sourceUri) {
