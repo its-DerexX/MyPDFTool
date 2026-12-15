@@ -21,8 +21,10 @@
     "pako": "^3.0.2",
     "pdf-lib": "^1.17.1",
     "react": "19.2.3",
+    "react-dom": "19.2.3",
     "react-native": "0.86.3",
-    "react-native-unarchive": "^1.1.0"
+    "react-native-unarchive": "^1.1.0",
+    "react-native-web": "^0.21.2"
   },
   "devDependencies": {
     "@expo/ngrok": "^4.1.3"
