@@ -26,6 +26,7 @@ const templateAsset = require('./assets/blanko.pdf');
 const GATEWAY_2D_CODE_TYPES = ['qr', 'datamatrix', 'aztec', 'pdf417'];
 const WORK_NUMBER_BARCODE_TYPES = ['ean13', 'ean8', 'code128', 'code39', 'itf14', 'upc_a', 'upc_e'];
 const RSE_REMARK_PRESET = 'iMSys RSE nachgerüstet';
+const RSE_WERKNR_PREFIX = '1LMS020';
 const DEFAULT_REMARK_PRESETS = ['Änderung der Einspeiseart', 'Antenne außen', 'Antenne innen (Unterputzschrank)', RSE_REMARK_PRESET, 'Kaskade Z1', 'Kaskade Z2', 'Meterpay'].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' }));
 const LEGACY_REMARK_PRESETS = new Set(['Keine Besonderheiten', 'Kunde informiert', 'Zugang nicht möglich']);
 const REMOVED_REMARK_PRESETS = new Set(['iMSys PV']);
@@ -242,6 +243,15 @@ function getRemarkFilenameSuffix(value) {
 
 function getSourceFilenamePlace(values) {
   return values['Ortsteil  FlurstückNr  Etage'] || values['Ort'] || values['Ort_2'] || '';
+}
+
+function formatRseWerkNr(value) {
+  const normalized = String(value || '').trim();
+  if (!normalized) return '';
+  const upperCased = normalized.toUpperCase();
+  return upperCased.startsWith(RSE_WERKNR_PREFIX)
+    ? upperCased
+    : `${RSE_WERKNR_PREFIX}${normalized}`;
 }
 
 function fileExtension(name) {
@@ -758,7 +768,7 @@ async function createRsePdf(sourceUri, group, rsePlacement, werkNr, selectedDate
     const groupNumber = Number(group.slice(-2));
     const rowSuffix = rsePlacement === 'ausbau' ? 'Row1' : 'Row2';
     Object.assign(fields, {
-      [`Werk Nr${rowSuffix}`]: werkNr.trim(),
+      [`Werk Nr${rowSuffix}`]: formatRseWerkNr(werkNr),
       [`Typ${rowSuffix}`]: 'LCR 160',
       [`Code${rowSuffix}`]: `613/${String(5 + groupNumber).padStart(2, '0')}`,
       [`Verwendungsart${rowSuffix}`]: group
