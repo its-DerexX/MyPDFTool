@@ -1,11 +1,16 @@
 const POSTAL_AREAS = {
   '63571': { gemeinde: 'Gelnhausen', ortsteile: ['Gelnhausen-Mitte', 'Haitz', 'Hailer', 'Höchst', 'Meerholz', 'Roth'] },
-  '63584': { gemeinde: 'Gründau', ortsteile: ['Breitenborn', 'Gettenbach', 'Hain-Gründau', 'Lieblos', 'Mittel-Gründau', 'Niedergründau', 'Rothenbergen'] },
+  '63584': { gemeinde: 'Gründau', ortsteile: ['Breitenborn', 'Breitenborn A.W.', 'Gettenbach', 'Hain-Gründau', 'Lieblos', 'Mittel-Gründau', 'Niedergründau', 'Rothenbergen'] },
   '63579': { gemeinde: 'Freigericht', ortsteile: ['Altenmittlau', 'Bernbach', 'Horbach', 'Neuses', 'Somborn'] },
   '63594': { gemeinde: 'Hasselroth', ortsteile: ['Gondsroth', 'Neuenhaßlau', 'Niedermittlau'] },
   '63589': { gemeinde: 'Linsengericht', ortsteile: ['Altenhaßlau', 'Eidengesäß', 'Geislitz', 'Großenhausen', 'Lützelhausen'] },
   '63633': { gemeinde: 'Birstein', ortsteile: ['Birstein', 'Bösgesäß', 'Böß-Gesäß', 'Fischborn', 'Hettersroth', 'Illnhausen', 'Kirchbracht', 'Lichenroth', 'Mauswinkel', 'Oberreichenbach', 'Obersotzbach', 'Unterreichenbach', 'Untersotzbach', 'Völzberg', 'Wettges', 'Wüstwillenroth'] },
+  '63699': { gemeinde: 'Kefenrod', ortsteile: ['Kefenrod', 'Bindsachsen', 'Burgbracht', 'Helfersdorf', 'Hitzkirchen'] },
   '63636': { gemeinde: 'Brachttal', ortsteile: ['Schlierbach', 'Hellstein', 'Neuenschmidten', 'Spielberg', 'Udenhain', 'Streitberg'] },
+  '63637': { gemeinde: 'Jossgrund', ortsteile: ['Burgjoß', 'Lettgenbrunn', 'Oberndorf', 'Pfaffenhausen'] },
+  '63639': { gemeinde: 'Flörsbachtal', ortsteile: ['Flörsbach', 'Kempfenbrunn', 'Lohrhaupten', 'Mosborn'] },
+  '63628': { gemeinde: 'Bad Soden-Salmünster', ortsteile: ['Bad Soden', 'Salmünster', 'Ahl', 'Alsberg', 'Eckardroth', 'Hausen', 'Huttengrund', 'Katholisch-Willenroth', 'Kerbersdorf', 'Mernes', 'Romsthal', 'Wahlert'] },
+  '63599': { gemeinde: 'Biebergemünd', ortsteile: ['Bieber', 'Breitenborn', 'Breitenborn A.B.', 'Kassel', 'Lanzingen', 'Roßbach', 'Wirtsheim', 'Wirthheim', 'Wirtheim'] },
   '36399': { gemeinde: 'Freiensteinau', ortsteile: ['Freiensteinau', 'Fleschenbach', 'Gunzenau', 'Holzmühl', 'Nieder-Moos', 'Ober-Moos', 'Radmühl', 'Radmühl I', 'Radmühl II', 'Reichlos', 'Reinhards', 'Salz', 'Weidenau'] },
   '63607': { gemeinde: 'Wächtersbach', ortsteile: ['Wächtersbach', 'Aufenau', 'Hesseldorf', 'Leisenwald', 'Neudorf', 'Waldensberg', 'Weilers', 'Wittgenborn'] },
   '63619': { gemeinde: 'Bad Orb', ortsteile: ['Bad Orb'] }
@@ -125,13 +130,14 @@ function resolvePostalLocation(postal, rawLocation) {
   const area = POSTAL_AREAS[postal];
   if (!area) return { gemeinde: rawLocation || '', ortsteil: '' };
   const raw = String(rawLocation || '').trim();
-  const normalized = normalizeLocation(raw);
   const municipality = normalizeLocation(area.gemeinde);
+  const remainderMatch = raw.match(new RegExp(`^${escapeRegExp(area.gemeinde)}(?:\\s+|\\s*[,;/|-]\\s*)(.*)$`, 'iu'));
+  const locationText = remainderMatch?.[1]?.trim() || raw;
+  const normalized = normalizeLocation(locationText);
   const ortsteil = area.ortsteile
     .filter(value => normalizeLocation(value) !== municipality && normalized.includes(normalizeLocation(value)))
     .sort((left, right) => normalizeLocation(right).length - normalizeLocation(left).length)[0] || '';
   if (ortsteil) return { gemeinde: area.gemeinde, ortsteil };
-  const remainderMatch = raw.match(new RegExp(`^${escapeRegExp(area.gemeinde)}(?:\\s+|\\s*[,;/|-]\\s*)(.+)$`, 'iu'));
   const remainder = remainderMatch?.[1]?.trim() || '';
   return {
     gemeinde: area.gemeinde,
@@ -309,6 +315,7 @@ function parseSourceData(text) {
 module.exports = {
   COMPANY_KEYWORDS,
   LEGAL_FORM_PATTERNS,
+  POSTAL_AREAS,
   hasCompanyKeyword,
   hasLegalForm,
   isCompanyLine,

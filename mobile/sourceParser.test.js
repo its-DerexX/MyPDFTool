@@ -3,6 +3,7 @@ const {
   hasCompanyKeyword,
   hasLegalForm,
   isCompanyLine,
+  POSTAL_AREAS,
   parseRecipientLines,
   parseSourceData
 } = require('./sourceParser');
@@ -112,9 +113,38 @@ function testContactCheckboxes() {
   assert.equal(noContact.R, '');
 }
 
+function testMunicipalityAndDistrictResolution() {
+  const samples = [
+    ['63633', 'Birstein', 'Kirchbracht'],
+    ['63699', 'Kefenrod', 'Hitzkirchen'],
+    ['63636', 'Brachttal', 'Hellstein'],
+    ['63637', 'Jossgrund', 'Oberndorf'],
+    ['63639', 'Flörsbachtal', 'Flörsbach'],
+    ['63628', 'Bad Soden-Salmünster', 'Mernes'],
+    ['63599', 'Biebergemünd', 'Wirtheim'],
+    ['63594', 'Hasselroth', 'Gondsroth'],
+    ['63589', 'Linsengericht', 'Altenhaßlau'],
+    ['63607', 'Wächtersbach', 'Aufenau'],
+    ['63579', 'Freigericht', 'Somborn'],
+    ['63584', 'Gründau', 'Lieblos']
+  ];
+  for (const [postal, municipality, district] of samples) {
+    const values = parseSourceData(source([
+      'Anschlussnehmer', 'Max Muster', 'Musterstraße 1', `${postal} ${municipality}`,
+      'Anschlussstandort', 'Standortweg 2', `${postal} ${municipality} ${district}`, 'Tiefbau'
+    ]));
+    assert.equal(values.Ort_2, municipality, `Gemeinde falsch für ${postal}`);
+    assert.equal(values['Ortsteil  FlurstückNr  Etage'], district, `Ortsteil falsch für ${postal}`);
+  }
+  assert.equal(POSTAL_AREAS['63637'].gemeinde, 'Jossgrund');
+  assert.deepEqual(POSTAL_AREAS['63637'].ortsteile, ['Burgjoß', 'Lettgenbrunn', 'Oberndorf', 'Pfaffenhausen']);
+  assert.equal(POSTAL_AREAS['63619'].gemeinde, 'Bad Orb');
+}
+
 testLegalForms();
 testRecipientClassification();
 testBillingPriority();
 testAddressOnlyBillingAndFallback();
 testContactCheckboxes();
+testMunicipalityAndDistrictResolution();
 console.log('sourceParser.test.js: alle Tests bestanden');
