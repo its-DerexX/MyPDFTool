@@ -8,9 +8,11 @@ import { Asset } from 'expo-asset';
 import {
   PDFBool,
   PDFDocument,
+  PDFFont,
   PDFName,
   PDFNumber,
   PDFString,
+  StandardFontEmbedder,
   StandardFonts,
   degrees,
   drawText,
@@ -378,11 +380,45 @@ async function createFilledPdfFromValues(values) {
 }
 
 async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
-  // Keep the original appearance definitions from the template. In
-  // particular, fields with `/Arial 0 Tf` must stay auto-sized so the PDF
-  // viewer can shrink and grow the text again while the user edits it.
-  // pdf-lib's appearance generator would replace that with a fixed size based
-  // on the current value (for example 4 Tf for a long name).
+  const fontResources = targetPdf.context.lookup(targetForm.acroForm.dict.get(PDFName.of('DR')))?.get(PDFName.of('Font'));
+  const arialRef = fontResources && targetPdf.context.lookup(fontResources).get(PDFName.of('Arial'));
+  const font = arialRef
+    ? PDFFont.of(arialRef, targetPdf, new StandardFontEmbedder(StandardFonts.Helvetica, 'Arial'))
+    : await targetPdf.embedFont(StandardFonts.Helvetica);
+  if (arialRef) font.name = 'Arial';
+
+  // Generate visible appearances for viewers such as iOS Quick Look, but
+  // restore every original /DA entry afterwards. The blanko uses `/Arial 0 Tf`
+  // for normal fields, which is the PDF viewer's auto-size instruction. If
+  // pdf-lib's generated font size were kept, deleting text later would leave a
+  // fixed, tiny font instead of behaving like the original blanko.
+  const defaultAppearanceName = PDFName.of('DA');
+  const originalAppearances = targetForm.getFields().map(field => ({
+    field,
+    fieldDa: field.acroField.dict.get(defaultAppearanceName),
+    widgetDas: field.acroField.getWidgets().map(widget => ({
+      widget,
+      value: widget.dict.get(defaultAppearanceName)
+    }))
+  }));
+
+  for (const field of targetForm.getFields()) {
+    try {
+      if (field.needsAppearancesUpdate()) field.defaultUpdateAppearances(font);
+    } catch (_) {}
+  }
+
+  for (const { field, fieldDa, widgetDas } of originalAppearances) {
+    if (fieldDa) field.acroField.dict.set(defaultAppearanceName, fieldDa);
+    for (const { widget, value } of widgetDas) {
+      if (value) widget.dict.set(defaultAppearanceName, value);
+    }
+  }
+
+  if (arialRef) font.modified = false;
+  // Keep this flag set as a fallback for viewers that prefer rebuilding the
+  // appearance on first edit. Viewers that ignore it still have the generated
+  // appearance streams above to display the current values.
   targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
 }
 
