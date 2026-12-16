@@ -728,7 +728,7 @@ function drawRseEinbauStrike(targetPdf) {
   }
 }
 
-async function createRsePdf(sourceUri, group, rsePlacement, werkNr, selectedDate, einbauEnabled, ausbauEnabled, zusammenlegungEnabled, stilllegungEnabled, turnusEnabled, befundpruefungEnabled, wsdsEnabled, wpEnabled, pvEnabled, haushaltEnabled, gewerbeEnabled, baustromEnabled, allgemeinEnabled, klemmeEnabled, einbauWerkNr, ausbauWerkNr, gatewayWerkNr, gatewayType, szaType, szaStandValues, szeType, szeStandValues, bemerkungen, bildnummer) {
+async function createRsePdf(sourceUri, group, rsePlacement, werkNr, selectedDate, einbauEnabled, ausbauEnabled, zusammenlegungEnabled, stilllegungEnabled, turnusEnabled, befundpruefungEnabled, wsdsEnabled, wpEnabled, pvEnabled, haushaltEnabled, gewerbeEnabled, baustromEnabled, allgemeinEnabled, klemmeEnabled, wallboxEnabled, einbauWerkNr, ausbauWerkNr, gatewayWerkNr, gatewayType, szaType, szaStandValues, szeType, szeStandValues, bemerkungen, bildnummer) {
   const targetPdf = await PDFDocument.load(await readPdf(sourceUri));
   const targetForm = targetPdf.getForm();
   const onlyRseSelected = Boolean(group)
@@ -745,10 +745,12 @@ async function createRsePdf(sourceUri, group, rsePlacement, werkNr, selectedDate
     && !gewerbeEnabled
     && !baustromEnabled
     && !allgemeinEnabled
-    && !klemmeEnabled;
+    && !klemmeEnabled
+    && !wallboxEnabled;
   const [bemerkungen1, bemerkungen2] = splitRemarkFields(bemerkungen);
   const fields = {
     '1': haushaltEnabled ? 'x' : '',
+    '8': wallboxEnabled ? 'x' : '',
     '7': pvEnabled ? 'x' : '',
     '9': wpEnabled ? 'x' : '',
     '10': gewerbeEnabled ? 'x' : '',
@@ -870,6 +872,7 @@ export default function App() {
   const [baustromEnabled, setBaustromEnabled] = useState(false);
   const [allgemeinEnabled, setAllgemeinEnabled] = useState(false);
   const [klemmeEnabled, setKlemmeEnabled] = useState(false);
+  const [wallboxEnabled, setWallboxEnabled] = useState(false);
   const [scannerTarget, setScannerTarget] = useState(null);
   const scannerLockRef = React.useRef(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -956,7 +959,8 @@ export default function App() {
       && !gewerbeEnabled
       && !baustromEnabled
       && !allgemeinEnabled
-      && !klemmeEnabled;
+      && !klemmeEnabled
+      && !wallboxEnabled;
   }
 
   async function choosePdf() {
@@ -1067,7 +1071,7 @@ export default function App() {
     const effectiveEinbau = einbauEnabled || szwEnabled;
     const effectiveAusbau = ausbauEnabled || szwEnabled;
     const onlyRseSelected = isOnlyRseSelected();
-    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled;
+    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
     const ausbauTypeMissing = Boolean(ausbauWerkNr.trim() && !szaType);
     const szaStandMissing = Boolean(ausbauWerkNr.trim() && szaType && (SZA_STAND_FIELDS[szaType] || []).some(standField => !hasNumericStandValue(szaStandValues?.[standField.field], szaType === 'ALT')));
     const szeStandMissing = Boolean(!onlyRseSelected && einbauWerkNr.trim() && szeTypeSelected && (SZE_STAND_FIELDS[szeType] || []).some(standField => !hasNumericStandValue(szeStandValues?.[standField.field])));
@@ -1113,7 +1117,7 @@ export default function App() {
             : filenameWasChanged
             ? `${cleanFilenamePart(sourceBaseName)}.pdf`
             : `${cleanFilenamePart(sourceBaseName)}_bearbeitet.pdf`;
-      const pdfBytes = await createRsePdf(selectedEditPdf.uri, rseEnabled ? selectedGroup : null, rsePlacement, werkNr, selectedDate, effectiveEinbau, effectiveAusbau, zlgEnabled, stilllegungEnabled, turnusEnabled, befundpruefungEnabled, wsdsEnabled, wpEnabled, pvEnabled, haushaltEnabled, gewerbeEnabled, baustromEnabled, allgemeinEnabled, klemmeEnabled, einbauWerkNr, ausbauWerkNr, gatewayWerkNr, gatewayType, szaType, szaStandValues, szeType, szeStandValues, bemerkungen, bildnummer);
+      const pdfBytes = await createRsePdf(selectedEditPdf.uri, rseEnabled ? selectedGroup : null, rsePlacement, werkNr, selectedDate, effectiveEinbau, effectiveAusbau, zlgEnabled, stilllegungEnabled, turnusEnabled, befundpruefungEnabled, wsdsEnabled, wpEnabled, pvEnabled, haushaltEnabled, gewerbeEnabled, baustromEnabled, allgemeinEnabled, klemmeEnabled, wallboxEnabled, einbauWerkNr, ausbauWerkNr, gatewayWerkNr, gatewayType, szaType, szaStandValues, szeType, szeStandValues, bemerkungen, bildnummer);
       if (Platform.OS === 'web') {
         downloadBytes(outputFilename, pdfBytes);
         Alert.alert('Gespeichert', 'Die bearbeitete PDF wurde heruntergeladen.');
@@ -1178,6 +1182,7 @@ export default function App() {
       setBaustromEnabled(false);
       setAllgemeinEnabled(false);
       setKlemmeEnabled(false);
+      setWallboxEnabled(false);
       setSelectedDate(null);
       setCalendarOpen(false);
       setBildnummer('');
@@ -1240,7 +1245,7 @@ export default function App() {
   function getMissingEditRequirements() {
     const effectiveEinbau = einbauEnabled || szwEnabled;
     const effectiveAusbau = ausbauEnabled || szwEnabled;
-    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled;
+    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
     const missing = [];
     if (!selectedEditPdf) missing.push('PDF auswählen');
     if (!hasSelection) missing.push('mindestens einen Grund auswählen');
@@ -1507,6 +1512,10 @@ export default function App() {
               <Pressable style={styles.checkboxGridItem} onPress={() => setKlemmeEnabled(value => !value)}>
                 <View style={[styles.checkbox, klemmeEnabled && styles.checkboxChecked]}>{klemmeEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
                 <Text style={styles.checkboxLabel}>Steckklemme</Text>
+              </Pressable>
+              <Pressable style={styles.checkboxGridItem} onPress={() => setWallboxEnabled(value => !value)}>
+                <View style={[styles.checkbox, wallboxEnabled && styles.checkboxChecked]}>{wallboxEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
+                <Text style={styles.checkboxLabel}>Wallbox</Text>
               </Pressable>
             </View>
           </View>
