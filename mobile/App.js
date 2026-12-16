@@ -411,44 +411,11 @@ async function createFilledPdfFromValues(values) {
 }
 
 async function updateAutoSizedFormAppearances(targetPdf, targetForm) {
-  // Use one unambiguous font resource for every platform. Mixing the
-  // template's Arial resource with Helvetica metrics makes iOS render the
-  // same field at a different size than the web PDF viewer.
-  const font = await targetPdf.embedFont(StandardFonts.Helvetica);
-
-  // Generate visible appearances for viewers such as iOS Quick Look, but
-  // restore every original /DA entry afterwards. The blanko uses `/Arial 0 Tf`
-  // for normal fields, which is the PDF viewer's auto-size instruction. If
-  // pdf-lib's generated font size were kept, deleting text later would leave a
-  // fixed, tiny font instead of behaving like the original blanko.
-  const defaultAppearanceName = PDFName.of('DA');
-  const originalAppearances = targetForm.getFields().map(field => ({
-    field,
-    fieldDa: field.acroField.dict.get(defaultAppearanceName),
-    widgetDas: field.acroField.getWidgets().map(widget => ({
-      widget,
-      value: widget.dict.get(defaultAppearanceName)
-    }))
-  }));
-
-  for (const field of targetForm.getFields()) {
-    try {
-      if (field.needsAppearancesUpdate()) field.defaultUpdateAppearances(font);
-    } catch (_) {}
-  }
-
-  for (const { field, fieldDa, widgetDas } of originalAppearances) {
-    if (fieldDa) field.acroField.dict.set(defaultAppearanceName, fieldDa);
-    else field.acroField.dict.delete(defaultAppearanceName);
-    for (const { widget, value } of widgetDas) {
-      if (value) widget.dict.set(defaultAppearanceName, value);
-      else widget.dict.delete(defaultAppearanceName);
-    }
-  }
-
-  // Both platforms use the same generated appearance streams. The original
-  // /DA values are still present for later editing and auto-sizing.
-  targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.False);
+  // Do not generate or replace appearance streams here. The blanko already
+  // contains the correct text-field definitions, including auto-sizing. Only
+  // the field values are written; the PDF program on the PC then renders the
+  // fields exactly as if they had been filled there manually.
+  targetForm.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
 }
 
 async function createFilledPdf(sourceUri) {
