@@ -674,8 +674,12 @@ async function addSavedTextField(targetPdf) {
 }
 
 async function updateGatewayAnnotation(targetPdf, gatewayWerkNr, gatewayType) {
-  const gateway = extractGatewayWerkNr(gatewayWerkNr);
-  if (!gateway) return;
+  const rawGateway = String(gatewayWerkNr || '').trim();
+  if (!rawGateway) return;
+  // Prefer the normalized EEMH werk number from a QR payload. If the user
+  // entered another non-empty gateway value manually, keep that value visible
+  // as the gateway exception instead of silently omitting the entry.
+  const gateway = extractGatewayWerkNr(rawGateway) || rawGateway.replace(/\s+/g, ' ');
 
   const type = gatewayType === 'Draht' ? 'Draht' : 'Funk';
   const text = `SMGW ${gateway} ${type}`;
@@ -1497,9 +1501,9 @@ export default function App() {
                 <View style={[styles.checkbox, haushaltEnabled && styles.checkboxChecked]}>{haushaltEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
                 <Text style={styles.checkboxLabel}>Haushalt</Text>
               </Pressable>
-              <Pressable style={styles.checkboxGridItem} onPress={() => setGewerbeEnabled(value => !value)}>
-                <View style={[styles.checkbox, gewerbeEnabled && styles.checkboxChecked]}>{gewerbeEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
-                <Text style={styles.checkboxLabel}>Gewerbe</Text>
+              <Pressable style={styles.checkboxGridItem} onPress={() => setWallboxEnabled(value => !value)}>
+                <View style={[styles.checkbox, wallboxEnabled && styles.checkboxChecked]}>{wallboxEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
+                <Text style={styles.checkboxLabel}>Wallbox</Text>
               </Pressable>
               <Pressable style={styles.checkboxGridItem} onPress={() => setBaustromEnabled(value => !value)}>
                 <View style={[styles.checkbox, baustromEnabled && styles.checkboxChecked]}>{baustromEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
@@ -1513,9 +1517,9 @@ export default function App() {
                 <View style={[styles.checkbox, klemmeEnabled && styles.checkboxChecked]}>{klemmeEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
                 <Text style={styles.checkboxLabel}>Steckklemme</Text>
               </Pressable>
-              <Pressable style={styles.checkboxGridItem} onPress={() => setWallboxEnabled(value => !value)}>
-                <View style={[styles.checkbox, wallboxEnabled && styles.checkboxChecked]}>{wallboxEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
-                <Text style={styles.checkboxLabel}>Wallbox</Text>
+              <Pressable style={styles.checkboxGridItem} onPress={() => setGewerbeEnabled(value => !value)}>
+                <View style={[styles.checkbox, gewerbeEnabled && styles.checkboxChecked]}>{gewerbeEnabled && <Text style={styles.checkmark}>✓</Text>}</View>
+                <Text style={styles.checkboxLabel}>Gewerbe</Text>
               </Pressable>
             </View>
           </View>
