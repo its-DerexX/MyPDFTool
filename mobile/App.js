@@ -501,6 +501,10 @@ function extractGatewayWerkNr(value) {
   return match ? match[0] : '';
 }
 
+function isValidGatewayWerkNr(value) {
+  return Boolean(String(value || '').trim() && extractGatewayWerkNr(value));
+}
+
 function MiniCalendar({ value, onChange }) {
   const today = new Date();
   const [visibleMonth, setVisibleMonth] = useState(() => new Date((value || today).getFullYear(), (value || today).getMonth(), 1));
@@ -1081,6 +1085,7 @@ export default function App() {
     const szeStandMissing = Boolean(!onlyRseSelected && einbauWerkNr.trim() && szeTypeSelected && (SZE_STAND_FIELDS[szeType] || []).some(standField => !hasNumericStandValue(szeStandValues?.[standField.field])));
     const rseOnlyMissingEinbauWerkNr = Boolean(onlyRseSelected && !einbauWerkNr.trim());
     const rseOnlyMissingGatewayWerkNr = Boolean(onlyRseSelected && !gatewayWerkNr.trim());
+    const gatewayWerkNrInvalid = Boolean(gatewayWerkNr.trim() && !isValidGatewayWerkNr(gatewayWerkNr));
     const gatewayRequiresEinbau = gatewayWerkNr.trim() && !einbauWerkNr.trim();
     const originalSourceName = selectedEditPdf?.name || 'Zaehlerwechselbeleg.pdf';
     const filenameWasChanged = hasCustomFilename(selectedEditPdfName, originalSourceName);
@@ -1098,6 +1103,7 @@ export default function App() {
       Alert.alert('RSE unvollständig', 'Bei ausschließlich RSE müssen Werk Nr. Einbau und Werk Nr. Gateway eingetragen werden.');
       return;
     }
+    if (gatewayWerkNrInvalid) return;
     if (gatewayRequiresEinbau) {
       Alert.alert('Werk Nr. Einbau erforderlich', 'Wenn eine Gateway-Werknummer eingetragen ist, muss auch eine Werknummer für den Einbau eingetragen werden.');
       return;
@@ -1259,6 +1265,7 @@ export default function App() {
     if (rseEnabled && !werkNr.trim()) missing.push('Werk Nr. für RSE eingeben');
     if (onlyRseSelected && !einbauWerkNr.trim()) missing.push('Werk Nr. Einbau eingeben');
     if (onlyRseSelected && !gatewayWerkNr.trim()) missing.push('Werk Nr. Gateway eingeben');
+    if (gatewayWerkNr.trim() && !isValidGatewayWerkNr(gatewayWerkNr)) missing.push('gültige Gateway-Werknummer eingeben');
     if (ausbauWerkNr.trim() && !szaType) missing.push('Ausbauart auswählen');
     if (szaStandMissing || szeStandMissing) missing.push('Stand eintragen');
     if (gatewayWerkNr.trim() && !einbauWerkNr.trim()) missing.push('Werk Nr. Einbau für das Gateway eingeben');
@@ -1269,10 +1276,7 @@ export default function App() {
 
   function handleEditSavePress() {
     const missing = getMissingEditRequirements();
-    if (missing.length) {
-      Alert.alert('Noch nicht bereit', `Bitte ergänze noch:\n\n${missing.map(item => `• ${item}`).join('\n')}`);
-      return;
-    }
+    if (missing.length) return;
     fillRsePdf();
   }
 
@@ -1474,6 +1478,7 @@ export default function App() {
                 <Pressable style={styles.scanButton} onPress={() => openScanner('gateway')}><Text style={styles.scanButtonText}>Scannen</Text></Pressable>
               </View>
               {onlyRseSelected && !gatewayWerkNr.trim() && <Text style={styles.requiredFieldHint}>Bitte Werk Nr. Gateway eingeben.</Text>}
+              {gatewayWerkNr.trim() && !isValidGatewayWerkNr(gatewayWerkNr) && <Text style={styles.requiredFieldHint}>Gateway-Nummer ist falsch. Bitte eine Werknummer im Format EEMH... eingeben.</Text>}
               {gatewayWerkNr.trim() && !einbauWerkNr.trim() && <Text style={styles.gatewayRequiredHint}>Für eine Gateway-Werknummer ist auch eine Werk Nr. Einbau erforderlich.</Text>}
               {gatewayWerkNr.trim() && <>
                 <Text style={styles.label}>Übertragung Gateway</Text>
@@ -1598,7 +1603,7 @@ export default function App() {
             </View>}
           </View>
 
-          <Pressable style={[styles.button, styles.primary, (missingEditRequirements.length > 0 || editBusy) && styles.disabled]} disabled={editBusy} onPress={handleEditSavePress}>
+          <Pressable style={[styles.button, styles.primary, (missingEditRequirements.length > 0 || editBusy) && styles.disabled]} disabled={editBusy || missingEditRequirements.length > 0} onPress={handleEditSavePress}>
             {editBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>PDF erstellen und speichern</Text>}
           </Pressable>
           <Pressable style={[styles.button, styles.bottomBackButton]} onPress={() => setEditScreen(false)}>
