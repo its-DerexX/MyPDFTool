@@ -1129,7 +1129,7 @@ export default function App() {
     const onlyRseSelected = isOnlyRseSelected();
     const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
     const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
-    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
+    const hasGrundSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
     const ausbauTypeMissing = Boolean(ausbauWerkNr.trim() && !szaType);
     const szaStandMissing = Boolean(ausbauWerkNr.trim() && szaType && (SZA_STAND_FIELDS[szaType] || []).some(standField => !hasNumericStandValue(szaStandValues?.[standField.field], szaType === 'ALT')));
     const szeStandMissing = Boolean(!onlyRseSelected && einbauWerkNr.trim() && szeTypeSelected && (SZE_STAND_FIELDS[szeType] || []).some(standField => !hasNumericStandValue(szeStandValues?.[standField.field])));
@@ -1161,7 +1161,7 @@ export default function App() {
       Alert.alert('Dateiname ändern', 'Bitte ändere den Dateinamen oder wähle eine passende Bemerkungsvorlage aus.');
       return;
     }
-    if (!selectedEditPdf || !hasSelection || !selectedDate || !bildnummer.trim() || (rseEnabled && (!selectedGroup || !werkNr.trim()))) return;
+    if (!selectedEditPdf || !hasGrundSelection || !selectedDate || !bildnummer.trim() || (rseEnabled && (!selectedGroup || !werkNr.trim()))) return;
     setEditBusy(true);
     try {
       const outputDirectory = Platform.OS === 'web' ? null : getAppDirectory(FINISHED_DIRECTORY_NAME);
@@ -1308,10 +1308,10 @@ export default function App() {
     const effectiveAusbau = ausbauEnabled || szwEnabled;
     const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
     const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
-    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
+    const hasGrundSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
     const missing = [];
     if (!selectedEditPdf) missing.push('PDF auswählen');
-    if (!hasSelection) missing.push('mindestens einen Grund auswählen');
+    if (!hasGrundSelection) missing.push('mindestens einen Grund auswählen');
     if (!selectedDate) missing.push('Datum auswählen');
     if (!bildnummer.trim()) missing.push('Bildnummer eingeben');
     if (filenameChangeRequired) missing.push('Dateinamen umbenennen');
@@ -1334,9 +1334,9 @@ export default function App() {
     const effectiveAusbau = ausbauEnabled || szwEnabled;
     const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
     const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
-    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
+    const hasGrundSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
     if (!selectedEditPdf) return 'dateiname';
-    if (!hasSelection) return 'grund';
+    if (!hasGrundSelection) return 'grund';
     if (!selectedDate) return 'datum';
     if (!bildnummer.trim()) return 'bildnummer';
     if (filenameChangeRequired) return 'dateiname';
