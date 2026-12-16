@@ -711,11 +711,48 @@ async function updateGatewayAnnotation(targetPdf, gatewayWerkNr, gatewayType) {
     }
   }
 
-  // Draw the value into the page content so every PDF preview renders it
-  // consistently, without an annotation background or duplicate text.
+  // Gateway has no field in the supplied blanko. Create one editable
+  // FreeText annotation at the original position so the value remains
+  // clickable and changeable in a desktop PDF editor.
   const page = targetPdf.getPages()[0];
+  const x = 83.25;
+  const y = 421.17;
+  const width = 270;
+  const height = 20;
   const font = await targetPdf.embedFont(StandardFonts.Helvetica);
-  page.drawText(text, { x: 83.25, y: 421.17, size: 15, font, color: rgb(0, 0, 0) });
+  const appearance = context.formXObject(
+    drawText(font.encodeText(text), {
+      font: PDFName.of(font.name),
+      size: 15,
+      color: rgb(0, 0, 0),
+      x: 0,
+      y: 3.67,
+      rotate: degrees(0),
+      xSkew: degrees(0),
+      ySkew: degrees(0)
+    }),
+    {
+      Resources: { Font: { [font.name]: font.ref } },
+      BBox: context.obj([0, 0, width, height]),
+      Matrix: context.obj([1, 0, 0, 1, 0, 0])
+    }
+  );
+  const appearanceRef = context.register(appearance);
+  const annotation = context.obj({
+    Type: 'Annot',
+    Subtype: 'FreeText',
+    F: 4,
+    Rect: context.obj([x, y, x + width, y + height]),
+    Contents: PDFString.of(text),
+    C: context.obj([0, 0, 0]),
+    CA: 1,
+    IT: 'FreeTextTypewriter',
+    BS: context.obj({ Type: 'Border', W: 0, S: 'S' }),
+    Rotate: 0,
+    DA: PDFString.of(`${font.name} 15 Tf 0 0 0 rg 0 0 0 RG `),
+    AP: context.obj({ N: appearanceRef })
+  });
+  page.node.addAnnot(context.register(annotation));
 }
 
 function drawRseEinbauStrike(targetPdf) {
@@ -895,6 +932,17 @@ export default function App() {
   const [newRemarkPresetOpen, setNewRemarkPresetOpen] = useState(false);
   const [rseRemarkAuto, setRseRemarkAuto] = useState(false);
   const [selectedFileNameSelection, setSelectedFileNameSelection] = useState({ start: 0, end: 0 });
+  const editScrollRef = React.useRef(null);
+  const editSectionOffsets = React.useRef({});
+
+  function rememberEditSection(name, event) {
+    editSectionOffsets.current[name] = event.nativeEvent.layout.y;
+  }
+
+  function scrollToEditSection(name) {
+    const y = editSectionOffsets.current[name];
+    if (typeof y === 'number') editScrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
+  }
 
   function moveSelectedFileNameCursorToEnd(value) {
     const end = String(value || '').length;
@@ -1079,12 +1127,16 @@ export default function App() {
     const effectiveEinbau = einbauEnabled || szwEnabled;
     const effectiveAusbau = ausbauEnabled || szwEnabled;
     const onlyRseSelected = isOnlyRseSelected();
+    const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
+    const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
     const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
     const ausbauTypeMissing = Boolean(ausbauWerkNr.trim() && !szaType);
     const szaStandMissing = Boolean(ausbauWerkNr.trim() && szaType && (SZA_STAND_FIELDS[szaType] || []).some(standField => !hasNumericStandValue(szaStandValues?.[standField.field], szaType === 'ALT')));
     const szeStandMissing = Boolean(!onlyRseSelected && einbauWerkNr.trim() && szeTypeSelected && (SZE_STAND_FIELDS[szeType] || []).some(standField => !hasNumericStandValue(szeStandValues?.[standField.field])));
     const rseOnlyMissingEinbauWerkNr = Boolean(onlyRseSelected && !einbauWerkNr.trim());
     const rseOnlyMissingGatewayWerkNr = Boolean(onlyRseSelected && !gatewayWerkNr.trim());
+    const missingEinbauWerkNr = Boolean(needsEinbauWerkNr && !einbauWerkNr.trim());
+    const missingAusbauWerkNr = Boolean(needsAusbauWerkNr && !ausbauWerkNr.trim());
     const gatewayWerkNrInvalid = Boolean(gatewayWerkNr.trim() && !isValidGatewayWerkNr(gatewayWerkNr));
     const gatewayRequiresEinbau = gatewayWerkNr.trim() && !einbauWerkNr.trim();
     const originalSourceName = selectedEditPdf?.name || 'Zaehlerwechselbeleg.pdf';
@@ -1099,10 +1151,7 @@ export default function App() {
       Alert.alert('Stand fehlt', 'Bitte Stand eintragen.');
       return;
     }
-    if (rseOnlyMissingEinbauWerkNr || rseOnlyMissingGatewayWerkNr) {
-      Alert.alert('RSE unvollständig', 'Bei ausschließlich RSE müssen Werk Nr. Einbau und Werk Nr. Gateway eingetragen werden.');
-      return;
-    }
+    if (missingEinbauWerkNr || missingAusbauWerkNr || rseOnlyMissingEinbauWerkNr || rseOnlyMissingGatewayWerkNr) return;
     if (gatewayWerkNrInvalid) return;
     if (gatewayRequiresEinbau) {
       Alert.alert('Werk Nr. Einbau erforderlich', 'Wenn eine Gateway-Werknummer eingetragen ist, muss auch eine Werknummer für den Einbau eingetragen werden.');
@@ -1250,11 +1299,15 @@ export default function App() {
   const customRemarkPresets = remarkPresets.filter(preset => !DEFAULT_REMARK_PRESETS.includes(preset) && !REMOVED_REMARK_PRESETS.has(preset));
   const szaStandMissing = Boolean(ausbauWerkNr.trim() && szaType && (SZA_STAND_FIELDS[szaType] || []).some(standField => !hasNumericStandValue(szaStandValues?.[standField.field], szaType === 'ALT')));
   const onlyRseSelected = isOnlyRseSelected();
+  const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
+  const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
   const szeStandMissing = Boolean(!onlyRseSelected && einbauWerkNr.trim() && szeTypeSelected && (SZE_STAND_FIELDS[szeType] || []).some(standField => !hasNumericStandValue(szeStandValues?.[standField.field])));
 
   function getMissingEditRequirements() {
     const effectiveEinbau = einbauEnabled || szwEnabled;
     const effectiveAusbau = ausbauEnabled || szwEnabled;
+    const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
+    const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
     const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
     const missing = [];
     if (!selectedEditPdf) missing.push('PDF auswählen');
@@ -1263,6 +1316,8 @@ export default function App() {
     if (!bildnummer.trim()) missing.push('Bildnummer eingeben');
     if (filenameChangeRequired) missing.push('Dateinamen umbenennen');
     if (rseEnabled && !werkNr.trim()) missing.push('Werk Nr. für RSE eingeben');
+    if (needsAusbauWerkNr && !ausbauWerkNr.trim()) missing.push('Werk Nr. Ausbau eingeben');
+    if (needsEinbauWerkNr && !einbauWerkNr.trim()) missing.push('Werk Nr. Einbau eingeben');
     if (onlyRseSelected && !einbauWerkNr.trim()) missing.push('Werk Nr. Einbau eingeben');
     if (onlyRseSelected && !gatewayWerkNr.trim()) missing.push('Werk Nr. Gateway eingeben');
     if (gatewayWerkNr.trim() && !isValidGatewayWerkNr(gatewayWerkNr)) missing.push('gültige Gateway-Werknummer eingeben');
@@ -1274,9 +1329,36 @@ export default function App() {
 
   const missingEditRequirements = getMissingEditRequirements();
 
+  function getFirstMissingEditTarget() {
+    const effectiveEinbau = einbauEnabled || szwEnabled;
+    const effectiveAusbau = ausbauEnabled || szwEnabled;
+    const needsEinbauWerkNr = einbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled;
+    const needsAusbauWerkNr = ausbauEnabled || szwEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || stilllegungEnabled || zlgEnabled;
+    const hasSelection = rseEnabled || effectiveEinbau || effectiveAusbau || zlgEnabled || stilllegungEnabled || turnusEnabled || befundpruefungEnabled || wsdsEnabled || wpEnabled || pvEnabled || haushaltEnabled || gewerbeEnabled || baustromEnabled || allgemeinEnabled || klemmeEnabled || wallboxEnabled;
+    if (!selectedEditPdf) return 'dateiname';
+    if (!hasSelection) return 'grund';
+    if (!selectedDate) return 'datum';
+    if (!bildnummer.trim()) return 'bildnummer';
+    if (filenameChangeRequired) return 'dateiname';
+    if (rseEnabled && !werkNr.trim()) return 'rse';
+    if (needsAusbauWerkNr && !ausbauWerkNr.trim()) return 'zaehler';
+    if (needsEinbauWerkNr && !einbauWerkNr.trim()) return 'zaehler';
+    if (onlyRseSelected && !einbauWerkNr.trim()) return 'zaehler';
+    if (onlyRseSelected && !gatewayWerkNr.trim()) return 'zaehler';
+    if (gatewayWerkNr.trim() && !isValidGatewayWerkNr(gatewayWerkNr)) return 'zaehler';
+    if (ausbauWerkNr.trim() && !szaType) return 'zaehler';
+    if (szaStandMissing) return 'zaehler';
+    if (szeStandMissing) return 'zaehler';
+    if (gatewayWerkNr.trim() && !einbauWerkNr.trim()) return 'zaehler';
+    return null;
+  }
+
   function handleEditSavePress() {
     const missing = getMissingEditRequirements();
-    if (missing.length) return;
+    if (missing.length) {
+      scrollToEditSection(getFirstMissingEditTarget() || 'grund');
+      return;
+    }
     fillRsePdf();
   }
 
@@ -1313,6 +1395,7 @@ export default function App() {
           keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
         >
           <ScrollView
+            ref={editScrollRef}
             contentContainerStyle={styles.editContainer}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
@@ -1332,6 +1415,7 @@ export default function App() {
             placeholder="Dateiname eingeben"
             placeholderTextColor="#8a96aa"
             style={styles.selectedFileNameInput}
+            onLayout={event => rememberEditSection('dateiname', event)}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="done"
@@ -1341,7 +1425,7 @@ export default function App() {
           />
           {filenameChangeRequired && <Text style={styles.requiredFieldHint}>Bitte Dateinamen umbenennen.</Text>}
 
-          <View style={styles.card}>
+          <View style={styles.card} onLayout={event => rememberEditSection('datum', event)}>
             <Text style={[styles.sectionTitle, styles.compactSectionTitle]}>Datum:</Text>
             <Pressable style={styles.dateButton} onPress={() => setCalendarOpen(open => !open)}>
               <Text style={[styles.dateButtonText, selectedDate && styles.dateButtonValue]}>{selectedDate ? formatPdfDate(selectedDate) : 'Datum auswählen'}</Text>
@@ -1351,7 +1435,7 @@ export default function App() {
             {!selectedDate && <Text style={styles.requiredFieldHint}>Bitte Datum auswählen.</Text>}
           </View>
 
-          <View style={styles.card}>
+          <View style={styles.card} onLayout={event => rememberEditSection('grund', event)}>
             <Text style={styles.sectionTitle}>Grund:</Text>
             <View style={styles.checkboxGrid}>
             <GrundCheckbox label="Einbau" checked={einbauEnabled} onPress={() => setEinbauEnabled(value => !value)} />
@@ -1402,15 +1486,16 @@ export default function App() {
             </>}
           </View>
 
-          <View style={styles.card}>
+          <View style={styles.card} onLayout={event => rememberEditSection('zaehler', event)}>
             <Text style={styles.sectionTitle}>Zählernummern:</Text>
-            <View style={[styles.subsectionCard, styles.subsectionAusbau]}>
+            <View style={[styles.subsectionCard, styles.subsectionAusbau]} onLayout={event => rememberEditSection('ausbau', event)}>
               <Text style={[styles.subsectionTitle, styles.subsectionTitleAusbau]}>Ausbau</Text>
               <Text style={styles.label}>Werk Nr. Ausbau</Text>
               <View style={styles.scannerInputRow}>
               <TextInput value={ausbauWerkNr} onChangeText={value => { setAusbauWerkNr(value); if (!value.trim()) setSzaType(null); }} placeholder="Werknummer eingeben oder scannen" placeholderTextColor="#8a96aa" style={[styles.input, styles.scannerInput]} autoCapitalize="characters" />
                 <Pressable style={styles.scanButton} onPress={() => openScanner('ausbau')}><Text style={styles.scanButtonText}>Scannen</Text></Pressable>
               </View>
+              {needsAusbauWerkNr && !ausbauWerkNr.trim() && <Text style={styles.requiredFieldHint}>Bitte Werk Nr. Ausbau eingeben.</Text>}
               {ausbauWerkNr.trim() && <>
                 <Text style={styles.label}>Ausbauart</Text>
                 <View style={styles.szaTypeRow}>
@@ -1437,14 +1522,15 @@ export default function App() {
               </>}
             </View>
 
-            <View style={[styles.subsectionCard, styles.subsectionEinbau]}>
+            <View style={[styles.subsectionCard, styles.subsectionEinbau]} onLayout={event => rememberEditSection('einbau', event)}>
               <Text style={[styles.subsectionTitle, styles.subsectionTitleEinbau]}>Einbau</Text>
               <Text style={styles.label}>Werk Nr. Einbau</Text>
               <View style={styles.scannerInputRow}>
                 <TextInput value={einbauWerkNr} onChangeText={setEinbauWerkNr} placeholder="Werknummer eingeben oder scannen" placeholderTextColor="#8a96aa" style={[styles.input, styles.scannerInput]} autoCapitalize="characters" />
                 <Pressable style={styles.scanButton} onPress={() => openScanner('einbau')}><Text style={styles.scanButtonText}>Scannen</Text></Pressable>
               </View>
-              {onlyRseSelected && !einbauWerkNr.trim() && <Text style={styles.requiredFieldHint}>Bitte Werk Nr. Einbau eingeben.</Text>}
+              {needsEinbauWerkNr && !einbauWerkNr.trim() && <Text style={styles.requiredFieldHint}>Bitte Werk Nr. Einbau eingeben.</Text>}
+              {onlyRseSelected && !einbauWerkNr.trim() && !needsEinbauWerkNr && <Text style={styles.requiredFieldHint}>Bitte Werk Nr. Einbau eingeben.</Text>}
               {einbauWerkNr.trim() && !onlyRseSelected && <>
                 <Text style={styles.label}>Einbauart</Text>
                 <View style={styles.szaTypeRow}>
@@ -1470,7 +1556,7 @@ export default function App() {
               </>}
             </View>
 
-            <View style={[styles.subsectionCard, styles.subsectionGateway]}>
+            <View style={[styles.subsectionCard, styles.subsectionGateway]} onLayout={event => rememberEditSection('gateway', event)}>
               <Text style={[styles.subsectionTitle, styles.subsectionTitleGateway]}>Gateway</Text>
               <Text style={styles.label}>Werk Nr. Gateway (optional)</Text>
               <View style={styles.scannerInputRow}>
@@ -1529,7 +1615,7 @@ export default function App() {
             </View>
           </View>
 
-          <View style={styles.card}>
+          <View style={styles.card} onLayout={event => rememberEditSection('bildnummer', event)}>
             <Text style={styles.sectionTitle}>Bildnummer:</Text>
             <TextInput
               value={bildnummer}
@@ -1543,7 +1629,7 @@ export default function App() {
             {!bildnummer.trim() && <Text style={styles.requiredFieldHint}>Bitte Bildnummer eingeben.</Text>}
           </View>
 
-          <View style={styles.card}>
+          <View style={styles.card} onLayout={event => rememberEditSection('bemerkungen', event)}>
             <Text style={styles.sectionTitle}>Bemerkungen:</Text>
             <TextInput
               value={bemerkungen}
@@ -1603,7 +1689,7 @@ export default function App() {
             </View>}
           </View>
 
-          <Pressable style={[styles.button, styles.primary, (missingEditRequirements.length > 0 || editBusy) && styles.disabled]} disabled={editBusy || missingEditRequirements.length > 0} onPress={handleEditSavePress}>
+          <Pressable style={[styles.button, styles.primary, (missingEditRequirements.length > 0 || editBusy) && styles.disabled]} disabled={editBusy} onPress={handleEditSavePress}>
             {editBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>PDF erstellen und speichern</Text>}
           </Pressable>
           <Pressable style={[styles.button, styles.bottomBackButton]} onPress={() => setEditScreen(false)}>
